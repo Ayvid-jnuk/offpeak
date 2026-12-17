@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import "./globals.css";
 import { AuthProvider } from "@/lib/auth";
+import { SimulationBanner } from "@/components/SimulationBanner";
 
 export const metadata: Metadata = {
   title: "OffPeak — Turn quiet tables into revenue",
@@ -11,7 +12,10 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   return (
     <html lang="en" className="h-full antialiased">
       <body className="min-h-full flex flex-col">
-        <AuthProvider>{children}</AuthProvider>
+        <AuthProvider>
+          <SimulationBanner />
+          <div className="flex-1 flex flex-col">{children}</div>
+        </AuthProvider>
       </body>
     </html>
   );

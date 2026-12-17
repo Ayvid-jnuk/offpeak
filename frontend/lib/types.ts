@@ -73,6 +73,8 @@ export interface Claim {
   redeemed_at: string | null;
 }
 
+export const SIMULATION_LABEL = "SIMULATED — NO REAL MONEY MOVED";
+
 export interface Transaction {
   id: string;
   claim_id: string;
@@ -86,7 +88,38 @@ export interface Transaction {
   restaurant_payout_cents: number;
   currency: string;
   status: string;
+  payment_intent_id?: string | null;
+  verified_payment_id?: string | null;
+  plan_type?: string | null;
+  plan_contract_version?: string | null;
+  is_simulated?: boolean;
+  simulation_label?: string;
   created_at: string;
+}
+
+export interface RewardIssued {
+  id: string;
+  restaurant_id: string;
+  tier: string;
+  benefit_key: string;
+  period: string;
+  cost_cents: number;
+  status: string;
+  expires_at: string;
+  is_simulated: boolean;
+  simulation_label: string;
+}
+
+export type SimulatedOutcome = "SUCCESS" | "FAILURE" | "UNKNOWN";
+
+export interface CheckoutResponse {
+  payment_intent_id: string;
+  payment_status: string;
+  is_simulated: boolean;
+  simulation_label: string;
+  replayed: boolean;
+  transaction: Transaction | null;
+  reward_entitlement: RewardIssued | null;
 }
 
 export interface LoyaltyTxn {
@@ -102,6 +135,99 @@ export interface LoyaltyAccount {
   lifetime_points_earned: number;
   credits_available_cents: number;
   recent_activity: LoyaltyTxn[];
+  currency?: string;
+  is_simulated?: boolean;
+  simulation_label?: string;
+}
+
+export interface TierProgress {
+  achieved: boolean;
+  visits: number;
+  required_visits: number;
+  window_days: number;
+  span_days: number;
+  min_span_days: number;
+}
+
+export interface RestaurantTierProgress {
+  restaurant_id: string;
+  restaurant_name: string;
+  diner_id: string;
+  policy_version: string;
+  as_of_date: string;
+  tier: "NEWCOMER" | "SILVER" | "GOLD" | "PLATINUM";
+  qualifying_visits_total: number;
+  tiers: Record<"silver" | "gold" | "platinum", TierProgress>;
+  is_simulated: boolean;
+  simulation_label: string;
+}
+
+export interface RewardEntitlement {
+  id: string;
+  restaurant_id: string;
+  restaurant_name: string;
+  tier: string;
+  benefit_name: string;
+  benefit_description: string | null;
+  period: string;
+  cost_cents: number;
+  status: "RESERVED_BUDGET" | "ISSUED" | "CLAIMED" | "REDEEMED" | "EXPIRED" | "CANCELLED";
+  expires_at: string;
+  claimed_at: string | null;
+  redeemed_at: string | null;
+  redemption_code: string | null;
+  is_simulated: boolean;
+  simulation_label: string;
+}
+
+export interface DinerRewardsOverview {
+  tiers: RestaurantTierProgress[];
+  entitlements: RewardEntitlement[];
+  is_simulated: boolean;
+  simulation_label: string;
+}
+
+export interface MerchantRewardSummary {
+  budget: {
+    approved_budget_cents: number;
+    reserved_cents: number;
+    consumed_cents: number;
+    available_cents: number;
+    is_active: boolean;
+    currency: string;
+  };
+  catalog: {
+    id: string;
+    tier: string;
+    name: string;
+    description: string | null;
+    cost_cents: number;
+    stock_total: number;
+    stock_remaining: number;
+    is_active: boolean;
+    is_simulated: boolean;
+    simulation_label: string;
+  }[];
+  counts: {
+    issued: number;
+    claimed: number;
+    redeemed: number;
+    expired: number;
+    cancelled: number;
+    redemptions_recorded: number;
+  };
+  is_simulated: boolean;
+  simulation_label: string;
+}
+
+export interface SimulationStatus {
+  simulation_enabled: boolean;
+  environment: string;
+  payment_provider: string;
+  real_money_movement: boolean;
+  phase_0_status: string;
+  simulation_label: string;
+  notice: string;
 }
 
 export interface Recommendation {
@@ -147,5 +273,8 @@ export interface AdminDashboard {
 export const DAY_NAMES = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
 
 export function cents(c: number): string {
-  return `$${(c / 100).toFixed(2)}`;
+  return `NPR ${(c / 100).toLocaleString("en-US", {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  })}`;
 }

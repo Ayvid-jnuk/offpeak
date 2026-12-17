@@ -5,6 +5,7 @@ import Link from "next/link";
 import { api } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import type { OfferWithRestaurant } from "@/lib/types";
+import { cents } from "@/lib/types";
 import { EmptyState } from "@/components/ui";
 
 function formatTime(t: string) {
@@ -42,7 +43,7 @@ export default function DiscoverPage() {
 
       <div className="flex flex-col gap-4">
         {offers?.map((offer) => {
-          const savings = Math.round((offer.discount_percent / 100) * 4000) / 100; // rough illustrative estimate
+          const savings = Math.round((offer.discount_percent / 100) * 400000); // illustrative NPR 4,000 bill, in paisa
           return (
             <Link
               key={offer.id}
@@ -65,7 +66,7 @@ export default function DiscoverPage() {
                   <span className="text-xs text-ink/50">
                     {offer.max_redemptions - offer.redemptions_used} left today
                   </span>
-                  <span className="text-sm font-semibold text-teal">Save ~${savings.toFixed(0)}</span>
+                  <span className="text-sm font-semibold text-teal">Save ~{cents(savings)}</span>
                 </div>
               </div>
             </Link>

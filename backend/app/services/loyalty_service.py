@@ -45,7 +45,7 @@ def redeem_points_for_credit(db: Session, diner_id: str, points: int) -> Loyalty
 
     db.add(LoyaltyTransaction(
         loyalty_account_id=account.id, type=LoyaltyTxnType.REDEEMED,
-        points=-points, reason=f"Redeemed for ${credit_cents / 100:.2f} platform credit",
+        points=-points, reason=f"Simulated credit redemption: NPR {credit_cents / 100:.2f} (no real money)",
     ))
     db.commit()
     db.refresh(account)

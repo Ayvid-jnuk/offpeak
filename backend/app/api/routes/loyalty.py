@@ -1,11 +1,14 @@
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
-from app.api.deps import require_diner
+from app.api.deps import require_diner, require_restaurant
 from app.db.session import get_db
 from app.models.user import User
-from app.schemas.loyalty import LoyaltyAccountOut, LoyaltyRedeemRequest
-from app.services import loyalty_service
+from app.schemas.loyalty import (
+    DinerRewardsOverviewOut, LoyaltyAccountOut, LoyaltyRedeemRequest,
+    RewardEntitlementOut, RewardRedeemRequest,
+)
+from app.services import loyalty_service, reward_service, restaurant_service
 
 router = APIRouter(prefix="/api/v1/loyalty", tags=["loyalty"])
 
@@ -34,3 +37,53 @@ def redeem(payload: LoyaltyRedeemRequest, user: User = Depends(require_diner), d
         credits_available_cents=account.credits_available_cents,
         recent_activity=activity,
     )
+
+
+@router.get("/rewards", response_model=DinerRewardsOverviewOut)
+def my_rewards(user: User = Depends(require_diner), db: Session = Depends(get_db)):
+    overview = reward_service.get_diner_loyalty_overview(db, user.id)
+    db.commit()
+    return overview
+
+
+@router.post("/rewards/{entitlement_id}/claim", response_model=RewardEntitlementOut)
+def claim_reward(entitlement_id: str, user: User = Depends(require_diner), db: Session = Depends(get_db)):
+    try:
+        entitlement = reward_service.claim_reward(db, entitlement_id, user.id)
+        db.commit()
+    except ValueError as e:
+        db.rollback()
+        status_code = 404 if "not found" in str(e).lower() else 400
+        raise HTTPException(status_code=status_code, detail=str(e))
+    overview = reward_service.get_diner_loyalty_overview(db, user.id)
+    for item in overview["entitlements"]:
+        if item["id"] == entitlement.id:
+            return item
+    raise HTTPException(status_code=404, detail="Reward not found")
+
+
+@router.post("/rewards/redeem")
+def redeem_reward(payload: RewardRedeemRequest, user: User = Depends(require_restaurant), db: Session = Depends(get_db)):
+    restaurant = restaurant_service.get_restaurant_for_owner(db, user.id)
+    if restaurant is None:
+        raise HTTPException(status_code=404, detail="No approved restaurant for this account")
+    try:
+        entitlement = reward_service.redeem_reward(
+            db, payload.redemption_code.strip().upper(), restaurant.id
+        )
+        db.commit()
+    except PermissionError as e:
+        db.rollback()
+        raise HTTPException(status_code=403, detail=str(e))
+    except ValueError as e:
+        db.rollback()
+        raise HTTPException(status_code=400, detail=str(e))
+    return {
+        "id": entitlement.id,
+        "status": entitlement.status.value,
+        "redeemed_at": entitlement.redeemed_at,
+        "redemption_code": entitlement.redemption_code,
+        "cost_cents": entitlement.cost_cents,
+        "is_simulated": True,
+        "simulation_label": entitlement.simulation_label,
+    }

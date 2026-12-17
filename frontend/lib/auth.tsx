@@ -26,6 +26,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [isLoading, setIsLoading] = useState(true);
 
   useEffect(() => {
+    // Hydrate persisted auth state from localStorage after mount.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     setTokenState(getToken_());
     setRoleState((getRole() as Role) || null);
     setUserId(typeof window !== "undefined" ? localStorage.getItem("offpeak_user_id") : null);

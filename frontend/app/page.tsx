@@ -45,14 +45,14 @@ export default function Home() {
             <div className="flex items-center justify-between text-sm">
               <span className="text-paper/70">1.2 km away · 4.7 ★</span>
               <span className="bg-saffron text-ink px-4 py-2 rounded-full font-medium">
-                Save $12
+                Save NPR 120
               </span>
             </div>
           </div>
           <div className="absolute -bottom-6 -left-6 rounded-2xl bg-paper-raised border border-line p-5 -rotate-2 shadow-lg w-56">
             <p className="text-xs text-ink/50 mb-1">Loyalty wallet</p>
             <p className="font-display text-3xl">436 pts</p>
-            <p className="text-xs text-ink/50">64 pts to your next $10 credit</p>
+            <p className="text-xs text-ink/50">64 pts to your next NPR 10 credit</p>
           </div>
         </div>
       </section>
@@ -76,7 +76,7 @@ export default function Home() {
           <div>
             <p className="font-display text-2xl mb-2">Earn points</p>
             <p className="text-paper/70 text-sm">
-              Every dollar you spend earns a loyalty point. 500 points becomes a $10
+              Every NPR 100 you spend earns a loyalty point. 500 points becomes a NPR 10
               credit toward your next visit.
             </p>
           </div>

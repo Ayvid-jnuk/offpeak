@@ -1,10 +1,22 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { api, ApiError } from "@/lib/api";
-import type { Recommendation, RestaurantAnalytics, Claim } from "@/lib/types";
+import type {
+  Claim, MerchantRewardSummary, Recommendation, RestaurantAnalytics,
+} from "@/lib/types";
 import { DAY_NAMES, cents } from "@/lib/types";
-import { Button, Card, ErrorBanner, Input, StatCard } from "@/components/ui";
+import { Badge, Button, Card, ErrorBanner, Input, StatCard } from "@/components/ui";
+
+interface RewardRedeemResult {
+  id: string;
+  status: string;
+  redeemed_at: string | null;
+  redemption_code: string | null;
+  cost_cents: number;
+  is_simulated: boolean;
+  simulation_label: string;
+}
 
 export default function RestaurantDashboard() {
   const [rec, setRec] = useState<Recommendation | null>(null);
@@ -18,14 +30,33 @@ export default function RestaurantDashboard() {
   const [redeemResult, setRedeemResult] = useState<Claim | null>(null);
   const [redeemError, setRedeemError] = useState<string | null>(null);
 
+  const [rewardSummary, setRewardSummary] = useState<MerchantRewardSummary | null>(null);
+  const [rewardError, setRewardError] = useState<string | null>(null);
+  const [budgetInput, setBudgetInput] = useState("");
+  const [savingBudget, setSavingBudget] = useState(false);
+  const [togglingItemId, setTogglingItemId] = useState<string | null>(null);
+  const [rewardCode, setRewardCode] = useState("");
+  const [rewardRedeemResult, setRewardRedeemResult] = useState<RewardRedeemResult | null>(null);
+  const [rewardRedeeming, setRewardRedeeming] = useState(false);
+
   function loadAnalytics() {
     api.get<RestaurantAnalytics>("/restaurants/me/analytics").then(setAnalytics).catch(() => null);
   }
 
+  const loadRewardSummary = useCallback(() => {
+    api.get<MerchantRewardSummary>("/restaurants/me/rewards")
+      .then((summary) => {
+        setRewardSummary(summary);
+        setBudgetInput((summary.budget.approved_budget_cents / 100).toFixed(2));
+      })
+      .catch(() => setRewardError("Couldn't load simulated reward program"));
+  }, []);
+
   useEffect(() => {
     api.get<Recommendation | null>("/restaurants/me/recommendations/latest").then(setRec).catch(() => null);
     loadAnalytics();
-  }, []);
+    loadRewardSummary();
+  }, [loadRewardSummary]);
 
   async function generateRecommendation() {
     setError(null);
@@ -69,6 +100,58 @@ export default function RestaurantDashboard() {
       loadAnalytics();
     } catch (e) {
       setRedeemError(e instanceof ApiError ? e.message : "Couldn't redeem this code");
+    }
+  }
+
+  async function saveBudget() {
+    setRewardError(null);
+    const parsed = Number.parseFloat(budgetInput);
+    if (!Number.isFinite(parsed) || parsed < 0) {
+      setRewardError("Enter a valid simulated reward budget in NPR");
+      return;
+    }
+    setSavingBudget(true);
+    try {
+      const summary = await api.put<MerchantRewardSummary>("/restaurants/me/rewards/budget", {
+        approved_budget_cents: Math.round(parsed * 100),
+      });
+      setRewardSummary(summary);
+      setBudgetInput((summary.budget.approved_budget_cents / 100).toFixed(2));
+    } catch (e) {
+      setRewardError(e instanceof ApiError ? e.message : "Couldn't update simulated budget");
+    } finally {
+      setSavingBudget(false);
+    }
+  }
+
+  async function toggleCatalogItem(itemId: string, isActive: boolean) {
+    setRewardError(null);
+    setTogglingItemId(itemId);
+    try {
+      await api.patch(`/restaurants/me/rewards/catalog/${itemId}`, { is_active: isActive });
+      loadRewardSummary();
+    } catch (e) {
+      setRewardError(e instanceof ApiError ? e.message : "Couldn't update simulated reward item");
+    } finally {
+      setTogglingItemId(null);
+    }
+  }
+
+  async function redeemReward() {
+    setRewardError(null);
+    setRewardRedeemResult(null);
+    setRewardRedeeming(true);
+    try {
+      const result = await api.post<RewardRedeemResult>("/loyalty/rewards/redeem", {
+        redemption_code: rewardCode.trim().toUpperCase(),
+      });
+      setRewardRedeemResult(result);
+      setRewardCode("");
+      loadRewardSummary();
+    } catch (e) {
+      setRewardError(e instanceof ApiError ? e.message : "Couldn't redeem this simulated reward");
+    } finally {
+      setRewardRedeeming(false);
     }
   }
 
@@ -166,8 +249,118 @@ export default function RestaurantDashboard() {
         {redeemError && <ErrorBanner message={redeemError} />}
         {redeemResult && (
           <p className="text-sm text-success">
-            Redeemed! The diner can now complete checkout in their app.
+            Redeemed! The diner can now complete simulated checkout in their app.
           </p>
+        )}
+      </Card>
+
+      <Card className="border-saffron/50">
+        <div className="flex items-center justify-between mb-1">
+          <p className="font-display text-xl">Simulated reward program</p>
+          <Badge tone="saffron">STAGING SIMULATION</Badge>
+        </div>
+        <p className="text-xs text-ink/50 mb-4">
+          Merchant-funded budget and catalog for staging rewards. No real money,
+          payouts or reward value move.
+        </p>
+
+        {rewardError && <div className="mb-4"><ErrorBanner message={rewardError} /></div>}
+
+        {!rewardSummary ? (
+          <p className="text-sm text-ink/50">Loading simulated reward program…</p>
+        ) : (
+          <div className="flex flex-col gap-5">
+            <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+              <div>
+                <p className="text-xs text-ink/50">Approved budget</p>
+                <p className="font-display text-xl">{cents(rewardSummary.budget.approved_budget_cents)}</p>
+              </div>
+              <div>
+                <p className="text-xs text-ink/50">Reserved</p>
+                <p className="font-display text-xl">{cents(rewardSummary.budget.reserved_cents)}</p>
+              </div>
+              <div>
+                <p className="text-xs text-ink/50">Consumed</p>
+                <p className="font-display text-xl">{cents(rewardSummary.budget.consumed_cents)}</p>
+              </div>
+              <div>
+                <p className="text-xs text-ink/50">Available</p>
+                <p className="font-display text-xl">{cents(rewardSummary.budget.available_cents)}</p>
+              </div>
+            </div>
+            <p className="text-xs text-ink/50">
+              Issued {rewardSummary.counts.issued} · Claimed {rewardSummary.counts.claimed} ·
+              Redeemed {rewardSummary.counts.redeemed} · Expired {rewardSummary.counts.expired} ·
+              Cancelled {rewardSummary.counts.cancelled}
+            </p>
+
+            <div className="flex gap-3 items-end">
+              <Input
+                label="Approved reward budget (NPR, simulated)"
+                type="number"
+                step="0.01"
+                value={budgetInput}
+                onChange={(e) => setBudgetInput(e.target.value)}
+              />
+              <Button onClick={saveBudget} disabled={savingBudget} variant="secondary">
+                {savingBudget ? "Saving…" : "Update budget"}
+              </Button>
+            </div>
+
+            <div>
+              <p className="font-medium text-sm mb-2">Reward catalog</p>
+              <div className="flex flex-col gap-2">
+                {rewardSummary.catalog.map((item) => (
+                  <div
+                    key={item.id}
+                    className="flex items-center justify-between gap-3 rounded-xl border border-line px-3 py-2 text-sm"
+                  >
+                    <div>
+                      <p className="font-medium">
+                        <span className="uppercase text-xs text-ink/50 mr-2">{item.tier}</span>
+                        {item.name}
+                      </p>
+                      <p className="text-xs text-ink/50">
+                        Cost {cents(item.cost_cents)} · stock{" "}
+                        {item.stock_total === 0 ? "unlimited (staging)" : `${item.stock_remaining}/${item.stock_total}`}
+                      </p>
+                    </div>
+                    <Button
+                      variant="ghost"
+                      onClick={() => toggleCatalogItem(item.id, !item.is_active)}
+                      disabled={togglingItemId === item.id}
+                    >
+                      {togglingItemId === item.id
+                        ? "Saving…"
+                        : item.is_active ? "Pause future earning" : "Resume"}
+                    </Button>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            <div className="border-t border-line pt-4">
+              <p className="font-medium text-sm mb-2">Redeem a simulated reward</p>
+              <div className="flex gap-3 items-end mb-3">
+                <Input
+                  label="Reward code"
+                  placeholder="SIMREWARD-XXXXXXXX"
+                  value={rewardCode}
+                  onChange={(e) => setRewardCode(e.target.value.toUpperCase())}
+                  className="font-mono"
+                />
+                <Button onClick={redeemReward} disabled={!rewardCode || rewardRedeeming}>
+                  {rewardRedeeming ? "Redeeming…" : "Redeem reward"}
+                </Button>
+              </div>
+              {rewardRedeemResult && (
+                <p className="text-sm text-success">
+                  SIMULATED reward redeemed once ({rewardRedeemResult.status}) — no real
+                  value was provided. {rewardRedeemResult.simulation_label}
+                </p>
+              )}
+            </div>
+          </div>
         )}
       </Card>
     </div>

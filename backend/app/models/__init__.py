@@ -7,3 +7,13 @@ from app.models.loyalty import LoyaltyAccount, LoyaltyTransaction, LoyaltyTxnTyp
 from app.models.metrics import RestaurantMetric  # noqa
 from app.models.recommendation import RevenueRecommendation  # noqa
 from app.models.admin_action import AdminAction  # noqa
+from app.models.plan import MerchantPlanContract, MerchantPlanType  # noqa
+from app.models.ledger import LedgerAccount, LedgerAccountType, LedgerDirection, LedgerJournal, LedgerPosting  # noqa
+from app.models.payment import (  # noqa
+    PaymentIntent, PaymentIntentStatus, ProviderEventRaw, VerifiedPayment, Refund, RefundStatus,
+)
+from app.models.reward import (  # noqa
+    LoyaltyTier, RewardEntitlementStatus, RewardReservationStatus,
+    LoyaltyPolicyVersion, LoyaltyQualificationEvent,
+    RewardBudget, RewardCatalogItem, RewardBudgetReservation, RewardEntitlement, RewardRedemption,
+)

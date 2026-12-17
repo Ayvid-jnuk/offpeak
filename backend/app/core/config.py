@@ -21,11 +21,27 @@ class Settings(BaseSettings):
     JWT_ALGORITHM: str = "HS256"
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 60 * 24 * 7  # 7 days, fine for a demo
 
+    # ------------------------------------------------------------------
+    # Staging-only simulation guard (Phase 0 remains BLOCKED).
+    # No real PSP, settlement, payout or production money movement exists.
+    # ------------------------------------------------------------------
+    PAYMENT_SIMULATION_ENABLED: bool = True
+    PAYMENT_SIMULATION_ALLOWED_ENVS: list[str] = ["development", "staging", "test", "local"]
+    SIMULATION_LABEL: str = "SIMULATED — NO REAL MONEY MOVED"
+    SIMULATED_WEBHOOK_SECRET: str = "dev-simulated-webhook-secret-change-me"
+    DEFAULT_CURRENCY: str = "NPR"
+    MAX_SIMULATED_BILL_CENTS: int = 100_000_000  # NPR 1,000,000.00 in paisa
+
     # Business rules — kept in config so they're easy to tune/replace.
-    PLATFORM_COMMISSION_RATE: str = "0.10"  # Decimal string, parsed where used
+    # Backlog §3.1 / §0 decisions remain UNRESOLVED; 15% is the provisional
+    # performance-plan staging default, not an approved commercial term.
+    PERFORMANCE_COMMISSION_RATE: str = "0.15"
+    PLATFORM_COMMISSION_RATE: str = "0.15"  # legacy alias; prefer PERFORMANCE_COMMISSION_RATE
+    ANNUAL_PLAN_FEE_CENTS: int = 0  # TBD — not an approved annual price
     LOYALTY_POINTS_PER_DOLLAR: int = 1
     LOYALTY_POINTS_PER_CREDIT: int = 500
-    LOYALTY_CREDIT_VALUE_CENTS: int = 1000  # $10.00
+    LOYALTY_CREDIT_VALUE_CENTS: int = 1000  # NPR 10.00 per 500 points (staging demo value)
+    LOYALTY_REWARD_DEFAULT_BUDGET_CENTS: int = 500_000  # NPR 5,000.00 illustrative staging budget
 
     # Demo/dev-mode OTP. In production this would be swapped for a real
     # SMS provider (Twilio etc.) behind the same service interface.

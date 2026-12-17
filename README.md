@@ -7,9 +7,18 @@ the hackathon brief. Restaurants apply and get approved by an admin, a
 transparent (non-ML) recommendation engine finds each restaurant's quietest
 historical window and suggests a discount, restaurants publish that
 recommendation as a real offer in one click, diners discover and claim it,
-restaurants redeem the claim, diners pay through a simulated checkout, and
-the platform takes a 10% commission with the rest going to the restaurant —
-plus loyalty points for the diner.
+restaurants redeem the claim, diners complete a staging-only **simulated**
+checkout, and the platform records a provisional 15% performance-plan
+commission in a balanced simulated ledger with the rest going to the
+restaurant — plus simulated loyalty points and restaurant-specific
+Silver/Gold/Platinum rewards. Amounts are integer NPR paisa; no real money,
+settlement, payout or reward value moves.
+
+> **Phase 0 (A01–A04) remains BLOCKED** with zero verified external evidence.
+> The payment/reward loop is an isolated staging simulation behind a
+> fail-closed guard (`ENV=production` or disabled simulation refuses all
+> money movement). It does not make Phase 0 pass and must not be treated as
+> a real provider integration or approved commercial terms.
 
 The marketplace is the mechanism; the revenue intelligence is the
 differentiator.
@@ -143,9 +152,15 @@ application for the admin-approval step of the demo.
   the API response in dev mode (`OTP_DEV_MODE=true`), shown in the login UI.
   No Twilio or paid SMS provider required. Swappable behind
   `app/services/auth_service.py`.
-- **Payment settlement** — checkout computes and records the real commission
-  split but doesn't move real money; no Stripe/payment processor is wired
-  up. Swappable behind `app/services/transaction_service.py`.
+- **Payment settlement** — staging-only `SIMULATED` provider; HMAC-signed
+  simulated provider events, payment intent state machine, admin-only
+  simulated settlement and full/partial refunds with compensating journals.
+  No Stripe/payment processor is wired up and no real money moves; see
+  `app/services/payment_service.py` and `app/services/simulation_guard.py`.
+- **Loyalty rewards** — restaurant-specific Silver/Gold/Platinum progression
+  and budgeted single-use rewards are staged simulations. Provisional tier
+  thresholds and reward defaults are unapproved test hypotheses; existing
+  Phase 0 decisions remain BLOCKED.
 - **Historical restaurant data** — the 6 weeks of hourly occupancy/revenue
   per restaurant used by the recommendation engine is seeded, not pulled
   from a real POS. The engine's logic operates on that data exactly as it
@@ -154,17 +169,73 @@ application for the admin-approval step of the demo.
 ## Tests
 
 ```
-23 passed in app/tests/
+53 passed in app/tests/
 ```
 
-Covering: exact commission math (the $120/25%/$90/$9/$81 spec example),
-commission+payout always summing to the final amount, no negative
-amounts across a discount/amount sweep, loyalty earn/redeem/ledger
-integrity, the 500-point redemption rule, offer validity/date bounds,
-claim exhaustion, expired-offer claiming, duplicate active claims, double
-redemption, cross-restaurant redemption isolation, and the recommendation
-engine (no-data case, quiet-window detection, healthy-occupancy → no
-discount, and a ceiling that keeps discounts non-irrational).
+Covering: exact integer-paisa Decimal commission math (including the
+provisional 15% rate and rounding), no negative amounts across a
+discount/amount sweep, loyalty earn/redeem/ledger integrity, the 500-point
+redemption rule, offer validity/date bounds, claim exhaustion, expired-offer
+claiming, duplicate active claims, double redemption, cross-restaurant
+redemption isolation, recommendation engine behavior, plus the staging
+simulated payment/reward loop: happy path balanced ledger and labels,
+idempotent replays, duplicate-payment and key-reuse conflicts, failed/UNKNOWN
+outcomes with no ledger/loyalty, UNKNOWN reconciliation, 100x signed provider
+event replays, invalid signature/amount/currency/restaurant/claim fail-closed,
+invalid transitions, simulation guard disabled/production fail-closed,
+self-pay/unredeemed/expired rejection, authorization on intents/settlement/
+refunds, annual-plan exclusivity and zero transaction commission, partial/full
+refund compensating journals and loyalty/qualification reversal, tier
+thresholds and one-visit-per-day dedupe, rolling windows/reversed events,
+monthly unique reward issuance, atomic budget/stock limits, expiry/cancel
+budget release, single-use claim/redeem authorization, and merchant catalog
+pausing while honoring existing entitlements.
+
+## Staging simulated offer/payment/reward loop (Phase 0 BLOCKED)
+
+Manual verification against a throwaway database (never run the seed against
+data you want to keep, since it drops and recreates tables):
+
+```bash
+cd backend
+export DATABASE_URL="sqlite:////tmp/offpeak_sim_staging.db"
+alembic upgrade head            # or test the PostgreSQL migration on a temp DB
+python -m app.seed
+uvicorn app.main:app --port 8000
+# in another terminal:
+BASE=http://localhost:8000/api/v1 bash e2e_test.sh
+```
+
+The scripted journey checks: simulation status is labelled `SIMULATED` and
+`phase_0_status: BLOCKED`; admin/restaurant/diner login; Diner claims and
+restaurant redeems an offer; simulated checkout returns a labelled
+`SETTLEMENT_PENDING` transaction with exact NPR paisa math and creates a
+balanced simulated ledger journal; idempotent replay returns the same intent;
+the seeded two prior Luna visits plus this checkout issue a simulated Silver
+reward; diner claims it, Luna redeems it once (budget moves reserved →
+consumed), and a replay is rejected; diner/unauthorised settlement is
+rejected; admin simulated settlement marks the intent `SETTLED`.
+
+In the web UI, every diner/restaurant/admin screen shows a persistent
+`STAGING SIMULATION` banner. The claim page lets you choose a simulated
+provider outcome (`SUCCESS`, `FAILURE`, `UNKNOWN`) and displays unmistakable
+simulation labels; Wallet shows restaurant tier progress and sim rewards;
+Restaurant Dashboard shows the simulated reward budget/catalog and lets staff
+redeem a reward code. Test migration up/down/up on a temporary PostgreSQL DB:
+
+```bash
+createdb offpeak_migration_test
+DATABASE_URL="postgresql+psycopg2://USER@localhost:5432/offpeak_migration_test" alembic upgrade head
+DATABASE_URL="postgresql+psycopg2://USER@localhost:5432/offpeak_migration_test" alembic downgrade -1
+DATABASE_URL="postgresql+psycopg2://USER@localhost:5432/offpeak_migration_test" alembic upgrade head
+```
+
+Provisional staging defaults (not approved terms): `DEFAULT_CURRENCY=NPR`,
+`PERFORMANCE_COMMISSION_RATE=0.15`, annual plan transaction commission `0`
+with annual fee TBD, `SIMULATED_WEBHOOK_SECRET`, and
+`LOYALTY_REWARD_DEFAULT_BUDGET_CENTS`. All payment/reward records carry
+`is_simulated` and `simulation_label`. `GET /api/v1/simulation/status`
+reports the guard state and always reports `real_money_movement: false`.
 
 ## The 3-minute demo flow
 
@@ -181,13 +252,20 @@ discount, and a ceiling that keeps discounts non-irrational).
    `123456`). Discover shows Luna Bistro's live offer.
 6. **1:45** — Claim it — get a redemption code + QR.
 7. **2:00** — Back in the restaurant view, redeem the code.
-8. **2:15** — Diner completes checkout: enter a $120 bill.
-9. **2:25** — Show the breakdown: **-$24 discount → $96 paid → $9.60
-   commission → $86.40 to the restaurant → points added to the wallet.**
-10. **2:40** — Restaurant analytics: redemption rate, unused capacity,
-    best-performing window.
+8. **2:15** — Diner completes simulated checkout: enter an NPR 1,200 bill
+   (20% demo offer discount). Clearly labelled simulated — no real charge.
+9. **2:25** — Show the staged breakdown: **-NPR 240 discount → NPR 960
+   collected → NPR 144 simulated commission (15%) → NPR 816 simulated
+   restaurant payable → simulated points + Silver reward issued** (from the
+   seeded prior visits). Claim the reward in Wallet and redeem the code once
+   on the restaurant Dashboard.
+10. **2:40** — Restaurant analytics and simulated reward budget summary:
+    redemption rate, unused capacity, best window, reserved/consumed reward
+    budget.
 11. **2:50** — "We don't just help restaurants discount empty tables. We
     help them turn unused capacity into predictable revenue."
+12. **3:00** — Note the staging banner: Phase 0 (A01–A04) remains BLOCKED;
+    real payment/settlement/reward flows require verified external evidence.
 
 ## Next 3 highest-value improvements
 
@@ -197,10 +275,11 @@ discount, and a ceiling that keeps discounts non-irrational).
 2. **Multi-window recommendations** — currently one quietest window per
    run; ranking the top 2–3 windows would let a restaurant run a small
    portfolio of off-peak offers instead of just one.
-3. **Real payment + SMS integration** — swap the two documented seams
-   (`transaction_service.checkout`, `auth_service.send_otp`) for Stripe test
-   mode and a real SMS provider without touching any other business logic,
-   since both are already isolated behind a single function each.
+3. **Real payment + SMS integration** — after Phase 0 A01–A04 evidence and
+   gates are actually satisfied, replace the simulated provider seam
+   (`payment_service` / `simulation_guard`) and `auth_service.send_otp` with a
+   licensed provider and real SMS provider. Do not enable simulated flows in
+   production.
 
 ## Known limitations
 
