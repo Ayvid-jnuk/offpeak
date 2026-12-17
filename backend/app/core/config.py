@@ -29,6 +29,9 @@ class Settings(BaseSettings):
     PAYMENT_SIMULATION_ALLOWED_ENVS: list[str] = ["development", "staging", "test", "local"]
     SIMULATION_LABEL: str = "SIMULATED — NO REAL MONEY MOVED"
     SIMULATED_WEBHOOK_SECRET: str = "dev-simulated-webhook-secret-change-me"
+    # Server-side signing for versioned offer quotes (not a payment secret).
+    QUOTE_SIGNING_SECRET: str = "dev-quote-signing-secret-change-me"
+    QUOTE_TTL_SECONDS: int = 300
     DEFAULT_CURRENCY: str = "NPR"
     MAX_SIMULATED_BILL_CENTS: int = 100_000_000  # NPR 1,000,000.00 in paisa
 

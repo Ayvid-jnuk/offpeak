@@ -1,12 +1,12 @@
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
-from app.api.deps import require_diner, require_restaurant
+from app.api.deps import require_diner, require_merchant_actor, require_restaurant
 from app.db.session import get_db
 from app.models.claim import OfferClaim
 from app.models.user import User
 from app.schemas.claim import ClaimOut, RedeemRequest
-from app.services import claim_service, restaurant_service
+from app.services import authz_service, claim_service, restaurant_service
 
 router = APIRouter(prefix="/api/v1/claims", tags=["claims"])
 
@@ -34,24 +34,43 @@ def get_claim(claim_id: str, user: User = Depends(require_diner), db: Session = 
 
 
 @router.post("/redeem", response_model=ClaimOut)
-def redeem_claim(payload: RedeemRequest, user: User = Depends(require_restaurant), db: Session = Depends(get_db)):
-    restaurant = restaurant_service.get_restaurant_for_owner(db, user.id)
+def redeem_claim(payload: RedeemRequest, user: User = Depends(require_merchant_actor), db: Session = Depends(get_db)):
+    restaurant = authz_service.resolve_actor_restaurant(db, user)
     if restaurant is None:
         raise HTTPException(status_code=404, detail="No approved restaurant for this account")
     try:
+        authz_service.ensure_permission(db, user, "claims:redeem", restaurant.id)
         claim = claim_service.redeem_claim(db, payload.redemption_code, restaurant.id)
+        authz_service.record_audit(
+            db,
+            actor=user,
+            action="CLAIM_REDEEMED",
+            target_type="offer_claim",
+            target_id=claim.id,
+            restaurant_id=restaurant.id,
+            metadata={"offer_id": claim.offer_id},
+        )
+        db.commit()
+    except PermissionError as e:
+        db.rollback()
+        raise HTTPException(status_code=403, detail=str(e))
     except ValueError as e:
+        db.rollback()
         raise HTTPException(status_code=400, detail=str(e))
     return claim
 
 
 @router.get("/restaurant/list", response_model=list[ClaimOut])
-def restaurant_claims(user: User = Depends(require_restaurant), db: Session = Depends(get_db)):
+def restaurant_claims(user: User = Depends(require_merchant_actor), db: Session = Depends(get_db)):
     """All claims across this restaurant's offers (for the redemption screen)."""
     from app.models.offer import Offer
-    restaurant = restaurant_service.get_restaurant_for_owner(db, user.id)
+    restaurant = authz_service.resolve_actor_restaurant(db, user)
     if restaurant is None:
         raise HTTPException(status_code=404, detail="No approved restaurant for this account")
+    try:
+        authz_service.ensure_permission(db, user, "claims:read", restaurant.id)
+    except PermissionError as e:
+        raise HTTPException(status_code=403, detail=str(e))
     return (
         db.query(OfferClaim)
         .join(Offer, Offer.id == OfferClaim.offer_id)

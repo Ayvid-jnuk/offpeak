@@ -35,3 +35,4 @@ def require_role(*roles: UserRole):
 require_diner = require_role(UserRole.DINER)
 require_restaurant = require_role(UserRole.RESTAURANT)
 require_admin = require_role(UserRole.ADMIN)
+require_merchant_actor = require_role(UserRole.RESTAURANT, UserRole.STAFF)

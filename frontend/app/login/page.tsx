@@ -11,6 +11,7 @@ import type { Role } from "@/lib/types";
 function roleHome(role: Role): string {
   if (role === "DINER") return "/diner/discover";
   if (role === "RESTAURANT") return "/restaurant/dashboard";
+  if (role === "STAFF") return "/staff/validate";
   return "/admin/dashboard";
 }
 
@@ -85,7 +86,7 @@ export default function LoginPage() {
         <Link href="/" className="font-display text-xl block mb-8">OffPeak</Link>
         <h1 className="font-display text-3xl mb-2">Welcome back</h1>
         <p className="text-ink/60 text-sm mb-6">
-          Diners sign in with a phone number. Restaurants and admins use email.
+          Diners sign in with a phone number. Restaurants, staff and admins use email.
         </p>
 
         <div className="flex gap-2 mb-6">
@@ -152,7 +153,7 @@ export default function LoginPage() {
                 Log in
               </Button>
               <p className="text-xs text-ink/50">
-                Demo restaurant: luna@offpeak.app · Demo admin: admin@offpeak.app · password: demo1234
+                Demo restaurant: luna@offpeak.app · Staff: luna-manager@offpeak.app / luna-cashier@offpeak.app · Admin: admin@offpeak.app · password: demo1234
               </p>
             </>
           )}

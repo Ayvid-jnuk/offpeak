@@ -29,6 +29,12 @@ class RestaurantApplication(Base):
     opening_hours: Mapped[str] = mapped_column(String(500))
     seating_capacity: Mapped[int] = mapped_column(Integer)
     image_url: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    legal_owner_name: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    registration_ref: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    branch_name: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    settlement_beneficiary: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    settlement_account_ref: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    timezone: Mapped[str] = mapped_column(String(64), default="Asia/Kathmandu")
 
     status: Mapped[ApplicationStatus] = mapped_column(
         Enum(ApplicationStatus), default=ApplicationStatus.PENDING, index=True
@@ -63,6 +69,7 @@ class Restaurant(Base):
     rating: Mapped[float] = mapped_column(Numeric(2, 1), default=4.5)
     latitude: Mapped[float | None] = mapped_column(Numeric(9, 6), nullable=True)
     longitude: Mapped[float | None] = mapped_column(Numeric(9, 6), nullable=True)
+    timezone: Mapped[str] = mapped_column(String(64), default="Asia/Kathmandu")
     is_active: Mapped[bool] = mapped_column(default=True)
 
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

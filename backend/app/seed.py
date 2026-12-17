@@ -8,6 +8,7 @@ Run with: python -m app.seed
 """
 import random
 from datetime import date, datetime, time, timedelta, timezone
+from zoneinfo import ZoneInfo
 
 from app.core.config import settings
 from app.core.security import hash_password
@@ -18,12 +19,19 @@ from app.models.ledger import LedgerDirection
 from app.models.loyalty import LoyaltyAccount, LoyaltyTransaction, LoyaltyTxnType
 from app.models.metrics import RestaurantMetric
 from app.models.offer import Offer, OfferStatus
+from app.models.foundation import (
+    MerchantVerification, VerificationKind, VerificationStatus,
+)
 from app.models.payment import PaymentIntent, PaymentIntentStatus, VerifiedPayment
 from app.models.plan import MerchantPlanType
 from app.models.restaurant import Restaurant, RestaurantApplication, ApplicationStatus
 from app.models.transaction import Transaction, TransactionStatus
 from app.models.user import User, UserRole
-from app.services import fee_service, ledger_service, loyalty_service, payment_service, reward_service
+from app.services import (
+    fee_service, ledger_service, loyalty_service, menu_service,
+    offer_workflow_service, payment_service, restaurant_service, reward_service,
+    staff_service,
+)
 
 random.seed(42)
 
@@ -61,6 +69,12 @@ PENDING_APPLICATION = dict(
     email="harborvine@offpeak.app", opening_hours="Wed-Sun 17:00-22:00",
     description="Waterfront seafood restaurant applying to join OffPeak.",
     image_url="https://images.unsplash.com/photo-1559339352-11d035aa65de",
+    legal_owner_name="Harbor & Vine Legal Owner",
+    registration_ref="REG-PENDING-HV",
+    branch_name="Dock Road Branch",
+    settlement_beneficiary="Harbor & Vine Hospitality Pvt Ltd",
+    settlement_account_ref="SETTLE-PENDING-HV",
+    timezone="Asia/Kathmandu",
 )
 
 
@@ -121,6 +135,40 @@ def seed_reward_program(db, restaurant: Restaurant):
         reward_service.create_catalog_item(
             db, restaurant.id, tier, name, description, cost_cents, stock_total=0
         )
+
+
+def seed_verified_gates(db, application: RestaurantApplication, admin: User):
+    for kind in (VerificationKind.IDENTITY, VerificationKind.BRANCH, VerificationKind.SETTLEMENT):
+        db.add(MerchantVerification(
+            application_id=application.id,
+            kind=kind,
+            status=VerificationStatus.VERIFIED,
+            evidence_ref=f"SEED-{kind.value}",
+            notes="Seeded verified gate",
+            reviewed_by_admin_id=admin.id,
+            reviewed_at=datetime.now(timezone.utc),
+        ))
+    db.flush()
+
+
+def seed_luna_menu(db, restaurant: Restaurant, owner: User):
+    pasta = menu_service.create_category(db, restaurant.id, owner, "Pasta", display_order=1)
+    antipasti = menu_service.create_category(db, restaurant.id, owner, "Antipasti", display_order=2)
+    dolci = menu_service.create_category(db, restaurant.id, owner, "Dolci", display_order=3)
+    items = {}
+    for category, name, price_cents, description in [
+        (pasta, "Spaghetti Pomodoro", 85000, "San Marzano tomato, basil, parmesan"),
+        (pasta, "Penne Arrabbiata", 78000, "Spicy tomato sauce and garlic"),
+        (pasta, "Tagliatelle Funghi", 95000, "Wild mushrooms, cream, truffle oil"),
+        (antipasti, "Bruschetta Classica", 45000, "Grilled sourdough, tomato, basil"),
+        (dolci, "Tiramisu", 55000, "Noffo coffee mascarpone dessert"),
+    ]:
+        item = menu_service.create_item(db, restaurant.id, owner, name, category.id, description)
+        menu_service.add_price_version(
+            db, restaurant.id, owner, item.id, price_cents, note="Seeded launch price"
+        )
+        items[name] = item
+    return items
 
 
 def seed_historical_simulated_visits(db, restaurant: Restaurant, diner: User, today: date):
@@ -270,6 +318,7 @@ def seed():
 
         # --- Restaurants (approved) ---
         restaurants = []
+        owners = []
         for i, r in enumerate(RESTAURANTS):
             owner = User(email=r["email"], hashed_password=hash_password("demo1234"),
                          full_name=f"{r['name']} Owner", role=UserRole.RESTAURANT)
@@ -281,11 +330,18 @@ def seed():
                 address=r["address"], description=r["description"], phone=r["phone"],
                 email=r["email"], opening_hours=r["opening_hours"],
                 seating_capacity=r["seating_capacity"], image_url=r["image_url"],
+                legal_owner_name=f"{r['name']} Legal Owner",
+                registration_ref=f"REG-SEED-{i + 1:03d}",
+                branch_name="Main Branch",
+                settlement_beneficiary=f"{r['name']} Hospitality Pvt Ltd",
+                settlement_account_ref=f"SETTLE-SEED-{i + 1:03d}",
+                timezone="Asia/Kathmandu",
                 status=ApplicationStatus.APPROVED,
                 reviewed_by_admin_id=admin.id, reviewed_at=datetime.now(timezone.utc),
             )
             db.add(application)
             db.flush()
+            seed_verified_gates(db, application, admin)
 
             restaurant = Restaurant(
                 application_id=application.id, owner_user_id=owner.id,
@@ -293,10 +349,12 @@ def seed():
                 description=r["description"], phone=r["phone"], email=r["email"],
                 opening_hours=r["opening_hours"], seating_capacity=r["seating_capacity"],
                 image_url=r["image_url"], rating=round(random.uniform(4.2, 4.9), 1),
+                timezone="Asia/Kathmandu",
             )
             db.add(restaurant)
             db.flush()
             restaurants.append(restaurant)
+            owners.append(owner)
 
             quiet_day = i  # each restaurant gets a different quiet day, Mon..Fri
             seed_historical_metrics(db, restaurant, quiet_day=quiet_day % 5, quiet_hours=range(13, 16))
@@ -309,22 +367,62 @@ def seed():
                               full_name="Harbor & Vine Owner", role=UserRole.RESTAURANT)
         db.add(pending_owner)
         db.flush()
-        db.add(RestaurantApplication(
+        pending_app = RestaurantApplication(
             applicant_user_id=pending_owner.id, status=ApplicationStatus.PENDING,
             **PENDING_APPLICATION,
-        ))
-
-        # --- Offers: an active one on Luna Bistro (today, so the demo has
-        #     something claimable immediately) + an expired one on Sakura ---
-        luna = restaurants[0]
-        active_offer = Offer(
-            restaurant_id=luna.id, title="Luna Bistro: Afternoon Pasta Special",
-            description="20% off all pasta dishes during our quiet afternoon window.",
-            discount_percent=20, start_date=date.today(), end_date=date.today() + timedelta(days=7),
-            start_time=time(14, 0), end_time=time(16, 30), max_redemptions=30, redemptions_used=3,
-            status=OfferStatus.ACTIVE,
         )
-        db.add(active_offer)
+        db.add(pending_app)
+        db.flush()
+        restaurant_service.ensure_verification_gates(db, pending_app)
+
+        # --- Luna Bistro: versioned menu, demo staff and an approved offer
+        #     with schedule/capacity for the Phase 1 quote/book flow ---
+        luna = restaurants[0]
+        luna_owner = owners[0]
+        luna_items = seed_luna_menu(db, luna, luna_owner)
+        staff_service.create_staff(
+            db, restaurant_id=luna.id, actor=luna_owner,
+            email="luna-manager@offpeak.app", password="demo1234",
+            full_name="Luna Manager", role="MANAGER",
+        )
+        staff_service.create_staff(
+            db, restaurant_id=luna.id, actor=luna_owner,
+            email="luna-cashier@offpeak.app", password="demo1234",
+            full_name="Luna Cashier", role="CASHIER",
+        )
+        pasta_ids = [
+            luna_items[name].id
+            for name in ("Spaghetti Pomodoro", "Penne Arrabbiata", "Tagliatelle Funghi")
+        ]
+        today_local = datetime.now(timezone.utc).astimezone(ZoneInfo("Asia/Kathmandu")).date()
+        luna_offer = offer_workflow_service.create_offer_draft(
+            db, luna.id, luna_owner,
+            {
+                "title": "Luna Bistro: Afternoon Pasta Special",
+                "description": "20% off all pasta dishes during our quiet afternoon window.",
+                "discount_percent": 20,
+                "discount_type": "PERCENT",
+                "min_purchase_cents": 0,
+                "eligible_item_ids": pasta_ids,
+                "baseline_price_source": "MENU_PRICE_VERSION",
+                "stacking_policy": "NO_STACKING",
+                "timezone": "Asia/Kathmandu",
+                "schedules": [{
+                    "day_of_week": None,
+                    "start_time": time(14, 0),
+                    "end_time": time(16, 30),
+                    "valid_from": today_local,
+                    "valid_to": today_local + timedelta(days=7),
+                    "capacity_per_slot": 30,
+                    "booking_limit_per_diner": 2,
+                    "timezone": "Asia/Kathmandu",
+                }],
+            },
+        )
+        offer_workflow_service.submit_offer_for_approval(db, luna_offer, luna_owner)
+        offer_workflow_service.approve_offer(db, luna_offer, luna_owner)
+        db.refresh(luna_offer)
+        active_offer = luna_offer
 
         sakura = restaurants[1]
         expired_offer = Offer(
@@ -367,6 +465,7 @@ def seed():
         print(f"  Restaurants: {len(restaurants)} approved, 1 pending (Harbor & Vine)")
         print(f"  Active offer: {active_offer.title} ({active_offer.id})")
         print(f"  Demo diner phone: +61400000000  |  static OTP: 123456")
+        print("  Demo staff: luna-manager@offpeak.app / luna-cashier@offpeak.app (demo1234)")
     finally:
         db.close()
 

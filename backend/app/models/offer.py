@@ -9,9 +9,15 @@ from app.db.base import Base
 
 
 class OfferStatus(str, enum.Enum):
+    DRAFT = "DRAFT"
+    SIMULATED = "SIMULATED"
+    APPROVED = "APPROVED"
+    SCHEDULED = "SCHEDULED"
     ACTIVE = "ACTIVE"
     INACTIVE = "INACTIVE"
+    PAUSED = "PAUSED"
     EXPIRED = "EXPIRED"
+    ARCHIVED = "ARCHIVED"
 
 
 class Offer(Base):
@@ -31,6 +37,8 @@ class Offer(Base):
 
     max_redemptions: Mapped[int] = mapped_column(Integer)
     redemptions_used: Mapped[int] = mapped_column(Integer, default=0)
+    timezone: Mapped[str] = mapped_column(String(64), default="Asia/Kathmandu")
+    current_version_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
 
     status: Mapped[OfferStatus] = mapped_column(Enum(OfferStatus), default=OfferStatus.ACTIVE, index=True)
 

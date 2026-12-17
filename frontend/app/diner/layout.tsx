@@ -6,7 +6,8 @@ import { useRequireRole } from "@/lib/useRequireRole";
 
 const TABS = [
   { href: "/diner/discover", label: "Discover" },
-  { href: "/diner/claims", label: "My claims" },
+  { href: "/diner/bookings", label: "Bookings" },
+  { href: "/diner/claims", label: "Claims" },
   { href: "/diner/wallet", label: "Wallet" },
   { href: "/diner/profile", label: "Profile" },
 ];

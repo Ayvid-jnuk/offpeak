@@ -10,6 +10,9 @@ export default function RestaurantApplicationPage() {
   const [form, setForm] = useState({
     name: "", cuisine: "", address: "", description: "", phone: "",
     email: "", opening_hours: "Mon-Sun 11:00-22:00", seating_capacity: "40",
+    legal_owner_name: "", registration_ref: "", branch_name: "",
+    settlement_beneficiary: "", settlement_account_ref: "",
+    timezone: "Asia/Kathmandu",
     account_email: "", account_password: "",
   });
   const [error, setError] = useState<string | null>(null);
@@ -73,6 +76,27 @@ export default function RestaurantApplicationPage() {
             <Input label="Public email" type="email" value={form.email} onChange={(e) => set("email", e.target.value)} />
           </div>
           <OpeningHoursInput value={form.opening_hours} onChange={(v) => set("opening_hours", v)} />
+
+          <div className="border-t border-line pt-4">
+            <p className="text-sm font-medium mb-1">Onboarding & verification</p>
+            <p className="text-xs text-ink/50 mb-3">
+              Admins verify identity, branch and settlement details before your restaurant goes live.
+            </p>
+            <div className="flex flex-col gap-4">
+              <div className="grid grid-cols-2 gap-4">
+                <Input label="Legal owner name" value={form.legal_owner_name} onChange={(e) => set("legal_owner_name", e.target.value)} />
+                <Input label="Business registration ref" value={form.registration_ref} onChange={(e) => set("registration_ref", e.target.value)} />
+              </div>
+              <div className="grid grid-cols-2 gap-4">
+                <Input label="Branch name" value={form.branch_name} onChange={(e) => set("branch_name", e.target.value)} />
+                <Input label="Timezone" value={form.timezone} onChange={(e) => set("timezone", e.target.value)} placeholder="Asia/Kathmandu" />
+              </div>
+              <div className="grid grid-cols-2 gap-4">
+                <Input label="Settlement beneficiary" value={form.settlement_beneficiary} onChange={(e) => set("settlement_beneficiary", e.target.value)} />
+                <Input label="Settlement account ref" value={form.settlement_account_ref} onChange={(e) => set("settlement_account_ref", e.target.value)} />
+              </div>
+            </div>
+          </div>
 
           <div className="border-t border-line pt-4">
             <p className="text-sm font-medium mb-3">Your login (used once approved)</p>

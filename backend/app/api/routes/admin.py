@@ -3,10 +3,14 @@ from sqlalchemy.orm import Session
 
 from app.api.deps import require_admin
 from app.db.session import get_db
+from app.models.foundation import AuditEvent
 from app.models.restaurant import Restaurant, RestaurantApplication, ApplicationStatus
 from app.models.claim import OfferClaim
 from app.models.transaction import Transaction
 from app.models.user import User
+from app.schemas.foundation import (
+    AuditEventOut, VerificationOut, VerificationReviewRequest,
+)
 from app.schemas.restaurant import RestaurantApplicationOut, RestaurantOut, ApplicationReviewRequest
 from app.services import restaurant_service, analytics_service
 
@@ -40,6 +44,63 @@ def reject(application_id: str, payload: ApplicationReviewRequest, admin: User =
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
     return application
+
+
+@router.get("/applications/{application_id}/verifications", response_model=list[VerificationOut])
+def list_verifications(
+    application_id: str,
+    admin: User = Depends(require_admin),
+    db: Session = Depends(get_db),
+):
+    try:
+        return restaurant_service.list_application_verifications(db, application_id)
+    except ValueError as e:
+        raise HTTPException(status_code=404, detail=str(e))
+
+
+@router.post(
+    "/applications/{application_id}/verifications/{kind}",
+    response_model=VerificationOut,
+)
+def review_verification(
+    application_id: str,
+    kind: str,
+    payload: VerificationReviewRequest,
+    admin: User = Depends(require_admin),
+    db: Session = Depends(get_db),
+):
+    try:
+        return restaurant_service.review_verification(
+            db,
+            application_id,
+            kind,
+            admin,
+            payload.status,
+            notes=payload.notes,
+            evidence_ref=payload.evidence_ref,
+        )
+    except PermissionError as e:
+        db.rollback()
+        raise HTTPException(status_code=403, detail=str(e))
+    except ValueError as e:
+        db.rollback()
+        raise HTTPException(status_code=400, detail=str(e))
+
+
+@router.get("/audit-events", response_model=list[AuditEventOut])
+def list_audit_events(
+    restaurant_id: str | None = None,
+    action: str | None = None,
+    limit: int = 100,
+    admin: User = Depends(require_admin),
+    db: Session = Depends(get_db),
+):
+    q = db.query(AuditEvent)
+    if restaurant_id:
+        q = q.filter(AuditEvent.restaurant_id == restaurant_id)
+    if action:
+        q = q.filter(AuditEvent.action == action)
+    return q.order_by(AuditEvent.created_at.desc()).limit(min(max(limit, 1), 500)).all()
 
 
 @router.get("/restaurants", response_model=list[RestaurantOut])

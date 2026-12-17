@@ -10,7 +10,8 @@ from app.db.base import Base
 
 class UserRole(str, enum.Enum):
     DINER = "DINER"
-    RESTAURANT = "RESTAURANT"
+    RESTAURANT = "RESTAURANT"  # merchant owner account
+    STAFF = "STAFF"  # merchant staff scoped via merchant_staff membership
     ADMIN = "ADMIN"
 
 

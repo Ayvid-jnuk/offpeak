@@ -12,6 +12,12 @@ from app.models.ledger import LedgerAccount, LedgerAccountType, LedgerDirection,
 from app.models.payment import (  # noqa
     PaymentIntent, PaymentIntentStatus, ProviderEventRaw, VerifiedPayment, Refund, RefundStatus,
 )
+from app.models.foundation import (  # noqa
+    AuditEvent, BookingStatus, MenuCategory, MenuItem, MenuPriceVersion,
+    MerchantStaff, MerchantVerification, OfferApprovalStatus, OfferBooking,
+    OfferChangeAudit, OfferQuote, OfferSchedule, OfferSlotCapacity, OfferVersion,
+    QuoteStatus, StaffRole, VerificationKind, VerificationStatus,
+)
 from app.models.reward import (  # noqa
     LoyaltyTier, RewardEntitlementStatus, RewardReservationStatus,
     LoyaltyPolicyVersion, LoyaltyQualificationEvent,

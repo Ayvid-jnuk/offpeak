@@ -53,12 +53,14 @@ offpeak/
     app/
       page.tsx                 landing page
       login/, signup/          auth
-      diner/                   mobile-first diner app (discover, claims, wallet, profile)
+      diner/                   mobile-first diner app (discover, bookings, claims, wallet, profile)
       restaurant/
-        application/           public application form
-        (app)/                 role-gated: dashboard, offers, analytics
+        application/           public application form with onboarding details
+        (app)/                 role-gated: dashboard, offers, menu, bookings, team, analytics
+      staff/
+        validate/              staff-gated booking validation and one-time codes
       admin/
-        (app)/                 role-gated: dashboard, applications, restaurants, activity
+        (app)/                 role-gated: dashboard, applications/verification gates, restaurants, activity, audit log
     lib/                       API client, types, auth context
     components/ui.tsx          shared UI primitives
 ```
@@ -111,12 +113,15 @@ npm run dev                  # http://localhost:3000
 | Admin | admin@offpeak.app | demo1234 |
 | Restaurant (Luna Bistro) | luna@offpeak.app | demo1234 |
 | Restaurant (Sakura House) | sakura@offpeak.app | demo1234 |
+| Staff manager (Luna Bistro) | luna-manager@offpeak.app | demo1234 |
+| Staff cashier (Luna Bistro) | luna-cashier@offpeak.app | demo1234 |
 | Diner | phone +61400000000 | OTP: `123456` (dev mode, shown in the UI) |
 
 Restaurant accounts also exist for Momo Corner, The Green Table, and
 Northside Grill (`momo@`, `greentable@`, `northside@offpeak.app`, same
 password). A sixth restaurant, **Harbor & Vine**, is seeded as a **pending**
-application for the admin-approval step of the demo.
+application with PENDING identity, branch and settlement verification gates
+for the admin-approval step of the demo.
 
 ## What's genuinely functional
 
@@ -145,6 +150,19 @@ application for the admin-approval step of the demo.
 - Restaurant analytics and an admin operations dashboard, both computed live
   from the same transaction/claim data the diner and restaurant flows
   produce (not a separate mocked page).
+- **Phase 1 foundation (B01–B03, C01–C03):** server-enforced central
+  permission matrix across guest/diner/merchant-owner/staff-manager/
+  staff-cashier/admin with negative auth and cross-restaurant isolation;
+  onboarding verification gates (identity/branch/settlement) required before
+  approval; owner-managed staff accounts that cannot approve offers, edit
+  prices/plans or touch financial journals; append-only versioned menu prices
+  and offer versions with owner approval and timezone-aware schedules;
+  HMAC-signed price-locked quotes with TTL; atomic slot-capacity booking and
+  one-time booking validation; append-only audit events for privileged
+  actions. Staff have a dedicated booking-validation UI; merchants get menu,
+  team, bookings and offer draft/approval UIs; diners get quote/book and a
+  bookings list. All money is integer NPR paisa and payments remain
+  staging-only simulations.
 
 ## What's simulated (and clearly so)
 
@@ -169,7 +187,7 @@ application for the admin-approval step of the demo.
 ## Tests
 
 ```
-53 passed in app/tests/
+68 passed in app/tests/
 ```
 
 Covering: exact integer-paisa Decimal commission math (including the
@@ -189,7 +207,12 @@ refund compensating journals and loyalty/qualification reversal, tier
 thresholds and one-visit-per-day dedupe, rolling windows/reversed events,
 monthly unique reward issuance, atomic budget/stock limits, expiry/cancel
 budget release, single-use claim/redeem authorization, and merchant catalog
-pausing while honoring existing entitlements.
+pausing while honoring existing entitlements. Phase 1 adds tests for the
+permission matrix and negative auth, cross-restaurant denial, onboarding
+verification gates, staff restrictions and audit events, immutable menu price
+versions, versioned offer approval and timezone boundaries, quote integrity
+and expiry, concurrent capacity/claim double-spend protection, and one-time
+booking validation replay rejection.
 
 ## Staging simulated offer/payment/reward loop (Phase 0 BLOCKED)
 
@@ -214,7 +237,10 @@ balanced simulated ledger journal; idempotent replay returns the same intent;
 the seeded two prior Luna visits plus this checkout issue a simulated Silver
 reward; diner claims it, Luna redeems it once (budget moves reserved →
 consumed), and a replay is rejected; diner/unauthorised settlement is
-rejected; admin simulated settlement marks the intent `SETTLED`.
+rejected; admin simulated settlement marks the intent `SETTLED`. It also
+verifies all three onboarding gates before approval, then runs the Phase 1
+menu → price-locked quote → booking → idempotent replay → cashier one-time
+validation flow and asserts staff plan edits receive 403.
 
 In the web UI, every diner/restaurant/admin screen shows a persistent
 `STAGING SIMULATION` banner. The claim page lets you choose a simulated

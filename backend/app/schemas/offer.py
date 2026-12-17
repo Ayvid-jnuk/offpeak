@@ -33,6 +33,8 @@ class OfferOut(BaseModel):
     end_time: time
     max_redemptions: int
     redemptions_used: int
+    timezone: str = "Asia/Kathmandu"
+    current_version_id: str | None = None
     status: str
     created_at: datetime
 

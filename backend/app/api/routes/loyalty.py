@@ -1,14 +1,14 @@
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
-from app.api.deps import require_diner, require_restaurant
+from app.api.deps import require_diner, require_merchant_actor, require_restaurant
 from app.db.session import get_db
 from app.models.user import User
 from app.schemas.loyalty import (
     DinerRewardsOverviewOut, LoyaltyAccountOut, LoyaltyRedeemRequest,
     RewardEntitlementOut, RewardRedeemRequest,
 )
-from app.services import loyalty_service, reward_service, restaurant_service
+from app.services import authz_service, loyalty_service, reward_service, restaurant_service
 
 router = APIRouter(prefix="/api/v1/loyalty", tags=["loyalty"])
 
@@ -63,13 +63,23 @@ def claim_reward(entitlement_id: str, user: User = Depends(require_diner), db: S
 
 
 @router.post("/rewards/redeem")
-def redeem_reward(payload: RewardRedeemRequest, user: User = Depends(require_restaurant), db: Session = Depends(get_db)):
-    restaurant = restaurant_service.get_restaurant_for_owner(db, user.id)
+def redeem_reward(payload: RewardRedeemRequest, user: User = Depends(require_merchant_actor), db: Session = Depends(get_db)):
+    restaurant = authz_service.resolve_actor_restaurant(db, user)
     if restaurant is None:
         raise HTTPException(status_code=404, detail="No approved restaurant for this account")
     try:
+        authz_service.ensure_permission(db, user, "rewards:redeem", restaurant.id)
         entitlement = reward_service.redeem_reward(
             db, payload.redemption_code.strip().upper(), restaurant.id
+        )
+        authz_service.record_audit(
+            db,
+            actor=user,
+            action="REWARD_REDEEMED",
+            target_type="reward_entitlement",
+            target_id=entitlement.id,
+            restaurant_id=restaurant.id,
+            metadata={"tier": entitlement.tier.value, "cost_cents": entitlement.cost_cents},
         )
         db.commit()
     except PermissionError as e:

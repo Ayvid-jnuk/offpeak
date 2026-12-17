@@ -12,6 +12,13 @@ class RestaurantApplyRequest(BaseModel):
     opening_hours: str
     seating_capacity: int
     image_url: str | None = None
+    # onboarding / verification gate fields (B02)
+    legal_owner_name: str | None = None
+    registration_ref: str | None = None
+    branch_name: str | None = None
+    settlement_beneficiary: str | None = None
+    settlement_account_ref: str | None = None
+    timezone: str = "Asia/Kathmandu"
     # applicant credentials (creates the restaurant-role user)
     account_email: EmailStr
     account_password: str
@@ -28,6 +35,12 @@ class RestaurantApplicationOut(BaseModel):
     opening_hours: str
     seating_capacity: int
     image_url: str | None
+    legal_owner_name: str | None = None
+    registration_ref: str | None = None
+    branch_name: str | None = None
+    settlement_beneficiary: str | None = None
+    settlement_account_ref: str | None = None
+    timezone: str = "Asia/Kathmandu"
     status: str
     created_at: datetime
     reviewed_at: datetime | None
@@ -48,6 +61,7 @@ class RestaurantOut(BaseModel):
     seating_capacity: int
     image_url: str | None
     rating: float
+    timezone: str = "Asia/Kathmandu"
     is_active: bool
 
     class Config:
