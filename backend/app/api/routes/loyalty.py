@@ -70,7 +70,7 @@ def redeem_reward(payload: RewardRedeemRequest, user: User = Depends(require_mer
     try:
         authz_service.ensure_permission(db, user, "rewards:redeem", restaurant.id)
         entitlement = reward_service.redeem_reward(
-            db, payload.redemption_code.strip().upper(), restaurant.id
+            db, payload.redemption_code.strip().upper(), restaurant.id, actor=user
         )
         authz_service.record_audit(
             db,

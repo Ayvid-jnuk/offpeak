@@ -4,7 +4,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.core.config import settings
 from app.api.routes import (
     admin, auth, bookings, claims, loyalty, offers, payments, quotes,
-    recommendations, restaurants, staff, transactions,
+    recommendations, restaurants, risk, staff, transactions,
 )
 
 app = FastAPI(
@@ -34,6 +34,9 @@ app.include_router(payments.simulation_router)
 app.include_router(staff.router)
 app.include_router(quotes.router)
 app.include_router(bookings.router)
+app.include_router(risk.admin_router)
+app.include_router(risk.cases_router)
+app.include_router(risk.complaints_router)
 
 
 @app.get("/api/v1/health")

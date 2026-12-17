@@ -53,14 +53,14 @@ offpeak/
     app/
       page.tsx                 landing page
       login/, signup/          auth
-      diner/                   mobile-first diner app (discover, bookings, claims, wallet, profile)
+      diner/                   mobile-first diner app (discover, bookings, claims, wallet, support/complaints, profile)
       restaurant/
         application/           public application form with onboarding details
-        (app)/                 role-gated: dashboard, offers, menu, bookings, team, analytics
+        (app)/                 role-gated: dashboard, offers, menu, bookings, cases, team, analytics
       staff/
         validate/              staff-gated booking validation and one-time codes
       admin/
-        (app)/                 role-gated: dashboard, applications/verification gates, restaurants, activity, audit log
+        (app)/                 role-gated: dashboard, applications/verification gates, restaurants, cases, risk & integrity, activity, audit log
     lib/                       API client, types, auth context
     components/ui.tsx          shared UI primitives
 ```
@@ -163,6 +163,31 @@ for the admin-approval step of the demo.
   team, bookings and offer draft/approval UIs; diners get quote/book and a
   bookings list. All money is integer NPR paisa and payments remain
   staging-only simulations.
+- **Phase 2 trust, fraud & disputes (F01–F03):**
+  - **F01 fraud threat register & integrity rules:** a versioned threat
+    register covering bypass, fake/duplicate sales, collusion, split bills,
+    replay, fake bookings, suspicious refunds/rewards, price inflation,
+    ghost redemption, account farming, rate abuse and insider abuse, with
+    inspectable server-side rule versions. Rules are advisory except narrow
+    deterministic integrity guards (duplicate transaction records, fake
+    self-payment, replay attempts); no score-only fines, fund seizure or
+    permanent bans.
+  - **F02 server risk signals & audit:** signals carry rule code/version,
+    source provenance, evidence and timestamps; decisions record scores,
+    rule versions, rationale and advisory/enforcement status. Hooks cover
+    simulated payments, refunds, reward redemptions, replay attempts and
+    provider-event replays; admin can run an idempotent integrity scan,
+    review signals, inspect decisions and publish immutable rule versions
+    that supersede prior active versions.
+  - **F03 complaints, cases, merchant response & appeals:** diners file
+    categorized complaints with optional evidence; admins triage through a
+    validated state machine, collect append-only hash-chained evidence
+    (with tamper verification), record decisions, apply only explicitly
+    reversible holds (enforced on settlement, reward earning/redemption and
+    offer publishing), and decide appeals; merchants get restaurant-scoped
+    cases, responses, evidence and appeals. In-app notification history
+    and audit events preserve the full timeline; closed cases are immutable
+    to further evidence/holds. A01–A04 remain BLOCKED by design.
 
 ## What's simulated (and clearly so)
 
@@ -187,7 +212,7 @@ for the admin-approval step of the demo.
 ## Tests
 
 ```
-68 passed in app/tests/
+83 passed in app/tests/
 ```
 
 Covering: exact integer-paisa Decimal commission math (including the
@@ -212,7 +237,61 @@ permission matrix and negative auth, cross-restaurant denial, onboarding
 verification gates, staff restrictions and audit events, immutable menu price
 versions, versioned offer approval and timezone boundaries, quote integrity
 and expiry, concurrent capacity/claim double-spend protection, and one-time
-booking validation replay rejection.
+booking validation replay rejection. Phase 2 adds tests for the F01–F03
+backlog: threat register coverage and immutable rule versioning, advisory
+score-only non-punishment, deterministic reversible holds and enforcement on
+settlement/reward/publishing, replay and provider-event hooks, payment/refund/
+reward-velocity signals, integrity scan dedupe and RBAC, complaint intake,
+evidence hash chain/tamper detection, notification scoping, merchant
+response, full case transition/decision/hold/appeal/close workflow, tenant and
+role isolation, plus regression coverage of normal booking/payment/reward
+flows.
+
+## Phase 2 trust, fraud & disputes (F01–F03) manual verification
+
+Automated checks:
+
+```bash
+cd backend && .venv/bin/python -m pytest app/tests/ -q
+cd frontend && npm run lint && npm run build
+```
+
+Migration up/down/up is verified per the temporary PostgreSQL instructions
+below (`a2e7c9d41b60` adds the Phase 2 risk/case tables). In the UI, after
+seeding and starting the backend and frontend:
+
+1. **Admin risk & rules** — log in as `admin@offpeak.app` (`demo1234`) and
+   open **Risk & integrity**. Confirm the 13-threat register, active built-in
+   rule versions, and that publishing a new rule version marks the previous
+   version superseded (reusing an existing code/version is rejected as
+   immutable). Run **Run integrity scan**; repeat it and confirm no duplicate
+   signals are created. Review/escalate/dismiss a signal and inspect its
+   provenance/evidence; check decisions show advisory status and rationale.
+2. **Diner complaint + evidence** — log in as the diner (`+61400000000`, OTP
+   `123456`) and open **Support**. File a `BYPASS` or `UNHONOURED_OFFER`
+   complaint with optional receipt evidence. Confirm the case opens with a
+   reference, the complaint statement plus attachment form a valid evidence
+   chain, and the notification history appears in-app. Open the case, add
+   additional evidence, and confirm other diners/restaurants cannot access it
+   and cashier staff are denied.
+3. **Merchant response** — log in as `luna@offpeak.app` and open **Cases**.
+   Open the case and submit a response with optional evidence; confirm it is
+   appended to the case evidence and timeline. Confirm another restaurant's
+   owner cannot see or respond to the case.
+4. **Admin case workflow** — as admin open **Cases → case**. Transition
+   `OPEN → TRIAGE → EVIDENCE_COLLECTION → MERCHANT_RESPONSE → DECISION`.
+   Record a decision (e.g. `REVERSIBLE_HOLD` or `NO_ACTION`), add an
+   admin-only or all-parties evidence item, verify the evidence chain, and
+   apply a reversible hold. Confirm the hold blocks the affected action (for
+   example, restaurant offer publishing / restaurant settlement / diner reward
+   earning or redemption), then release it and confirm the action succeeds.
+   A pure advisory signal with score 100 must not apply a hold or punishment.
+5. **Appeal & close** — as the diner or merchant file an appeal; as admin
+   accept it and confirm any active holds are released and audited. Close the
+   case and confirm further evidence/holds are rejected. Verify the complete
+   action timeline, notifications and audit log remain intact.
+6. **Regression** — run a normal booking validation, simulated payment/
+   refund and reward redemption to confirm existing flows still work.
 
 ## Staging simulated offer/payment/reward loop (Phase 0 BLOCKED)
 

@@ -470,6 +470,241 @@ export interface AuditEvent {
   created_at: string;
 }
 
+// ---------------------------------------------------------------------------
+// Phase 2 F01-F03: trust, fraud/risk and disputes
+// ---------------------------------------------------------------------------
+export type RiskSeverity = "LOW" | "MEDIUM" | "HIGH" | "CRITICAL";
+export type RiskSignalStatus = "OPEN" | "REVIEWED" | "DISMISSED" | "ESCALATED" | "CASE_LINKED";
+export type RiskHoldStatus = "ACTIVE" | "RELEASED";
+export type RiskHoldScope = "REWARD_EARNING" | "REWARD_REDEMPTION" | "PAYMENT_SETTLEMENT" | "OFFER_PUBLISHING";
+export type RiskCaseStatus =
+  | "OPEN" | "TRIAGE" | "EVIDENCE_COLLECTION" | "MERCHANT_RESPONSE" | "DECISION"
+  | "ACTION" | "NO_ACTION" | "APPEAL" | "FINAL_REVIEW" | "CLOSED";
+export type RiskCaseType = "COMPLAINT" | "FRAUD_INVESTIGATION";
+export type ComplaintCategory = "BYPASS" | "UNHONOURED_OFFER" | "PAYMENT" | "REWARD" | "BOOKING" | "OTHER";
+export type RiskEvidenceKind =
+  | "NOTE" | "RECEIPT" | "SCREENSHOT" | "LINK" | "SYSTEM_RECORD"
+  | "MERCHANT_STATEMENT" | "CUSTOMER_STATEMENT" | "ADMIN_NOTE";
+export type AppealStatus = "PENDING" | "UNDER_REVIEW" | "ACCEPTED" | "REJECTED";
+
+export interface ThreatRegisterEntry {
+  threat_type: string;
+  title: string;
+  prevention: string;
+  detection: string;
+  enforcement: string;
+  rule_codes: string[];
+}
+
+export interface ThreatRegister {
+  version: string;
+  note: string;
+  threats: ThreatRegisterEntry[];
+}
+
+export interface RiskRuleVersion {
+  id: string;
+  rule_code: string;
+  version: string;
+  name: string;
+  description: string;
+  threat_type: string;
+  deterministic_guard: boolean;
+  default_severity: RiskSeverity;
+  score: number;
+  config: Record<string, unknown>;
+  is_active: boolean;
+  effective_from: string;
+  created_by_user_id: string | null;
+  created_at: string;
+}
+
+export interface RiskSignal {
+  id: string;
+  signal_ref: string;
+  rule_code: string;
+  rule_version: string;
+  rule_version_id: string | null;
+  threat_type: string;
+  severity: RiskSeverity;
+  score: number;
+  status: RiskSignalStatus;
+  deterministic_guard: boolean;
+  restaurant_id: string | null;
+  diner_id: string | null;
+  actor_user_id: string | null;
+  source_type: string;
+  source_id: string | null;
+  evidence: Record<string, unknown>;
+  provenance: Record<string, unknown>;
+  detected_at: string;
+  created_at: string;
+  reviewed_by_user_id: string | null;
+  reviewed_at: string | null;
+  review_notes: string | null;
+}
+
+export interface RiskDecision {
+  id: string;
+  decision_ref: string;
+  subject_type: string;
+  subject_id: string;
+  restaurant_id: string | null;
+  diner_id: string | null;
+  risk_score: number;
+  signal_ids: string[];
+  rule_versions: string[];
+  recommendation: string;
+  applied_action: string;
+  rationale: string;
+  is_advisory: boolean;
+  requires_human_review: boolean;
+  decided_by_user_id: string | null;
+  created_at: string;
+}
+
+export interface RiskHold {
+  id: string;
+  hold_ref: string;
+  case_id: string | null;
+  signal_id: string | null;
+  scope: RiskHoldScope;
+  target_type: "DINER" | "RESTAURANT";
+  target_id: string;
+  restaurant_id: string | null;
+  reason: string;
+  status: RiskHoldStatus;
+  is_reversible: boolean;
+  expires_at: string | null;
+  created_by_user_id: string | null;
+  released_by_user_id: string | null;
+  released_at: string | null;
+  release_reason: string | null;
+  created_at: string;
+}
+
+export interface IntegrityScanResult {
+  scanned_at: string;
+  checked: Record<string, number>;
+  signals_created: number;
+  signal_ids: string[];
+  is_advisory_except_reversible_guards: boolean;
+  note: string;
+  signals: RiskSignal[];
+}
+
+export interface CaseComplaint {
+  id: string;
+  category: ComplaintCategory;
+  description: string;
+  booking_id: string | null;
+  claim_id: string | null;
+  transaction_id: string | null;
+  offer_id: string | null;
+  reward_entitlement_id: string | null;
+  status: string;
+}
+
+export interface CaseSummary {
+  id: string;
+  case_ref: string;
+  case_type: RiskCaseType;
+  status: RiskCaseStatus;
+  restaurant_id: string | null;
+  restaurant_name: string | null;
+  complainant_user_id: string | null;
+  subject_diner_id: string | null;
+  summary: string;
+  priority: string;
+  assigned_admin_id: string | null;
+  related_type: string | null;
+  related_id: string | null;
+  resolution_outcome: string | null;
+  resolution_notes: string | null;
+  decided_by_user_id: string | null;
+  decided_at: string | null;
+  closed_at: string | null;
+  created_by_user_id: string | null;
+  created_at: string;
+  updated_at: string;
+  version: number;
+  complaint: CaseComplaint | null;
+}
+
+export interface CaseEvidence {
+  id: string;
+  case_id: string;
+  submitted_by_user_id: string | null;
+  submitted_role: string;
+  evidence_type: RiskEvidenceKind;
+  title: string | null;
+  content_text: string;
+  reference_ref: string | null;
+  content_hash: string;
+  previous_hash: string | null;
+  chain_hash: string;
+  visibility: string;
+  metadata: Record<string, unknown>;
+  created_at: string;
+}
+
+export interface CaseEvidenceChain {
+  case_id?: string;
+  valid: boolean;
+  evidence_count: number;
+  broken_at_evidence_id: string | null;
+}
+
+export interface CaseAction {
+  id: string;
+  case_id: string;
+  actor_user_id: string | null;
+  actor_role: string;
+  action: string;
+  from_status: string | null;
+  to_status: string | null;
+  notes: string | null;
+  metadata: Record<string, unknown>;
+  created_at: string;
+}
+
+export interface CaseAppeal {
+  id: string;
+  case_id: string;
+  appellant_user_id: string;
+  appellant_party: string;
+  reason: string;
+  status: AppealStatus;
+  decision_notes: string | null;
+  decided_by_user_id: string | null;
+  decided_at: string | null;
+  created_at: string;
+}
+
+export interface CaseNotification {
+  id: string;
+  case_id: string;
+  recipient_user_id: string;
+  recipient_role: string;
+  channel: string;
+  event_type: string;
+  title: string;
+  body: string;
+  delivery_status: string;
+  created_at: string;
+  read_at: string | null;
+}
+
+export interface CaseDetail extends CaseSummary {
+  evidence: CaseEvidence[];
+  evidence_chain: CaseEvidenceChain;
+  actions: CaseAction[];
+  appeals: CaseAppeal[];
+  holds: RiskHold[];
+  notifications: CaseNotification[];
+  signals?: RiskSignal[];
+}
+
 export const DAY_NAMES = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
 
 export function cents(c: number): string {

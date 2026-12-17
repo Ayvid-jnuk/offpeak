@@ -6,6 +6,8 @@ from sqlalchemy.orm import Session
 
 from app.models.claim import OfferClaim, ClaimStatus
 from app.models.offer import Offer
+from app.models.user import User
+from app.services import risk_service
 from app.services.offer_service import is_offer_claimable
 
 
@@ -50,7 +52,12 @@ def claim_offer(db: Session, offer_id: str, diner_id: str) -> OfferClaim:
     return claim
 
 
-def redeem_claim(db: Session, redemption_code: str, restaurant_id: str) -> OfferClaim:
+def redeem_claim(
+    db: Session,
+    redemption_code: str,
+    restaurant_id: str,
+    actor: User | None = None,
+) -> OfferClaim:
     claim = db.query(OfferClaim).filter(OfferClaim.redemption_code == redemption_code).first()
     if claim is None:
         raise ValueError("Claim not found")
@@ -60,6 +67,23 @@ def redeem_claim(db: Session, redemption_code: str, restaurant_id: str) -> Offer
         raise ValueError("This claim does not belong to your restaurant")
 
     if claim.status == ClaimStatus.REDEEMED:
+        risk_service.record_attempt_signal(
+            db,
+            rule_code="CLAIM_REDEMPTION_REPLAY",
+            actor=actor,
+            restaurant_id=restaurant_id,
+            source_type="claim_redemption",
+            source_id=claim.id,
+            diner_id=claim.diner_id,
+            evidence={
+                "claim_id": claim.id,
+                "offer_id": claim.offer_id,
+                "restaurant_id": restaurant_id,
+                "attempted_by_user_id": actor.id if actor else None,
+                "note": "Replay denied deterministically; existing redemption preserved.",
+            },
+            commit=True,
+        )
         raise ValueError("Claim has already been redeemed")
     if claim.status == ClaimStatus.CANCELLED:
         raise ValueError("Claim was cancelled")

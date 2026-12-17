@@ -40,7 +40,7 @@ def redeem_claim(payload: RedeemRequest, user: User = Depends(require_merchant_a
         raise HTTPException(status_code=404, detail="No approved restaurant for this account")
     try:
         authz_service.ensure_permission(db, user, "claims:redeem", restaurant.id)
-        claim = claim_service.redeem_claim(db, payload.redemption_code, restaurant.id)
+        claim = claim_service.redeem_claim(db, payload.redemption_code, restaurant.id, actor=user)
         authz_service.record_audit(
             db,
             actor=user,

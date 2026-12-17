@@ -27,7 +27,7 @@ from app.models.foundation import (
 from app.models.offer import Offer, OfferStatus
 from app.models.user import User
 from app.services import (
-    authz_service, menu_service, offer_workflow_service,
+    authz_service, menu_service, offer_workflow_service, risk_service,
 )
 
 
@@ -568,6 +568,23 @@ def verify_booking_for_validation(
     if booking.restaurant_id != restaurant_id:
         raise PermissionError("Booking does not belong to your restaurant")
     if booking.status == BookingStatus.VALIDATED:
+        risk_service.record_attempt_signal(
+            db,
+            rule_code="BOOKING_VALIDATION_REPLAY",
+            actor=actor,
+            restaurant_id=restaurant_id,
+            source_type="booking_validation",
+            source_id=booking.id,
+            diner_id=booking.diner_id,
+            evidence={
+                "booking_id": booking.id,
+                "booking_ref": booking.booking_ref,
+                "restaurant_id": restaurant_id,
+                "attempted_by_user_id": actor.id,
+                "note": "Replay denied deterministically; original validation retained.",
+            },
+            commit=True,
+        )
         raise ValueError("Booking has already been validated")
     if booking.status == BookingStatus.EXPIRED:
         raise ValueError("Booking has expired")

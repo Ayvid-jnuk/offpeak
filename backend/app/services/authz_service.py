@@ -36,6 +36,10 @@ DINER_PERMISSIONS = PUBLIC_PERMISSIONS | frozenset({
     "claims:create",
     "claims:read_own",
     "loyalty:read_own",
+    "complaints:create",
+    "complaints:read_own",
+    "cases:read_own",
+    "appeals:create_own",
 })
 
 STAFF_SHARED = frozenset({
@@ -58,6 +62,9 @@ STAFF_MANAGER_PERMISSIONS = STAFF_SHARED | frozenset({
     "offers:submit",
     "offers:schedule",
     "menu:write",
+    "cases:read_scoped",
+    "cases:respond",
+    "appeals:create_scoped",
 })
 
 STAFF_CASHIER_PERMISSIONS = STAFF_SHARED
@@ -82,6 +89,13 @@ ADMIN_PERMISSIONS = PUBLIC_PERMISSIONS | frozenset({
     "admin:payments:simulate",
     "financials:read",
     "plans:read",
+    "risk:read",
+    "risk:manage",
+    "risk:rules:manage",
+    "holds:manage",
+    "cases:read",
+    "cases:manage",
+    "complaints:read",
 })
 
 PERMISSION_MATRIX: dict[str, frozenset[str]] = {

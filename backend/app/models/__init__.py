@@ -23,3 +23,10 @@ from app.models.reward import (  # noqa
     LoyaltyPolicyVersion, LoyaltyQualificationEvent,
     RewardBudget, RewardCatalogItem, RewardBudgetReservation, RewardEntitlement, RewardRedemption,
 )
+from app.models.risk import (  # noqa
+    AppealStatus, CaseAction, CaseNotification, ComplaintCategory,
+    CustomerComplaint, FraudSignal, MerchantAppeal, RiskCase, RiskCaseStatus,
+    RiskCaseType, RiskDecision, RiskEvidence, RiskEvidenceKind, RiskHold,
+    RiskHoldScope, RiskHoldStatus, RiskRuleVersion, RiskSeverity,
+    RiskSignalStatus,
+)

@@ -495,6 +495,14 @@ def approve_offer(
 ) -> OfferVersion:
     """Merchant OWNER approval only (staff hold no offers:approve permission)."""
     authz_service.ensure_permission(db, actor, "offers:approve", offer.restaurant_id)
+    from app.services import risk_service
+
+    if risk_service.is_target_held(
+        db, "OFFER_PUBLISHING", restaurant_id=offer.restaurant_id
+    ) is not None:
+        raise ValueError(
+            "Offer publishing is paused by an active reversible risk hold; review required"
+        )
     latest = latest_version(db, offer.id)
     if latest is None:
         raise ValueError("Offer has no version to approve")

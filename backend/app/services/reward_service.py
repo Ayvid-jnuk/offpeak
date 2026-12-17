@@ -21,6 +21,7 @@ from sqlalchemy.orm import Session
 from app.core.config import settings
 from app.models.payment import VerifiedPayment
 from app.models.restaurant import Restaurant
+from app.models.user import User
 from app.models.reward import (
     LoyaltyPolicyVersion, LoyaltyQualificationEvent, LoyaltyTier,
     RewardBudget, RewardBudgetReservation, RewardCatalogItem, RewardEntitlement,
@@ -203,6 +204,13 @@ def issue_reward_for_tier(
     diner_id: str,
     as_of_date: date | None = None,
 ) -> RewardEntitlement | None:
+    from app.services import risk_service
+
+    if risk_service.is_target_held(
+        db, "REWARD_EARNING", diner_id=diner_id, restaurant_id=restaurant_id
+    ) is not None:
+        return None
+
     as_of_date = as_of_date or local_date_of()
     progress = compute_tier_progress(db, restaurant_id, diner_id, as_of_date)
     tier = LoyaltyTier(progress["tier"])
@@ -340,6 +348,17 @@ def record_payment_qualification(
     if existing is not None:
         return existing, None
 
+    from app.services import risk_service
+
+    if risk_service.is_target_held(
+        db,
+        "REWARD_EARNING",
+        diner_id=verified_payment.diner_id,
+        restaurant_id=verified_payment.restaurant_id,
+    ) is not None:
+        # Reversible hold freezes future earning only; payment/ledger stay intact.
+        return None, None
+
     if verified_payment.currency != "NPR" or not verified_payment.is_simulated:
         raise ValueError("Qualification requires a simulated NPR verified payment")
 
@@ -467,7 +486,10 @@ def redeem_reward(
     redemption_code: str,
     restaurant_id: str,
     now: datetime | None = None,
+    actor: User | None = None,
 ) -> RewardEntitlement:
+    from app.services import risk_service
+
     now = _aware(now) or datetime.now(timezone.utc)
     expire_due_entitlements(db, restaurant_id=restaurant_id, now=now)
     entitlement = (
@@ -480,7 +502,30 @@ def redeem_reward(
     if entitlement.restaurant_id != restaurant_id:
         raise PermissionError("This reward belongs to another restaurant")
     if entitlement.status == RewardEntitlementStatus.REDEEMED:
+        risk_service.record_attempt_signal(
+            db,
+            rule_code="REWARD_REDEMPTION_REPLAY",
+            actor=actor,
+            restaurant_id=restaurant_id,
+            source_type="reward_redemption",
+            source_id=entitlement.id,
+            diner_id=entitlement.diner_id,
+            evidence={
+                "entitlement_id": entitlement.id,
+                "restaurant_id": restaurant_id,
+                "attempted_by_user_id": actor.id if actor else None,
+                "note": "Replay denied deterministically; existing redemption preserved.",
+            },
+            commit=True,
+        )
         raise ValueError("Reward has already been redeemed")
+    if risk_service.is_target_held(
+        db,
+        "REWARD_REDEMPTION",
+        diner_id=entitlement.diner_id,
+        restaurant_id=restaurant_id,
+    ) is not None:
+        raise ValueError("Reward redemption is on an active reversible risk hold; review required")
     if entitlement.status != RewardEntitlementStatus.CLAIMED:
         raise ValueError(
             f"Reward must be claimed by the diner before redemption (status: {entitlement.status.value})"
@@ -539,6 +584,7 @@ def redeem_reward(
     ))
     db.flush()
     db.refresh(entitlement)
+    risk_service.evaluate_reward_redemption(db, entitlement=entitlement, actor=actor)
     return entitlement
 
 

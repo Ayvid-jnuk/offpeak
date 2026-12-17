@@ -27,7 +27,10 @@ from app.models.restaurant import Restaurant
 from app.models.reward import RewardEntitlement
 from app.models.transaction import Transaction, TransactionStatus
 from app.models.user import User
-from app.services import fee_service, ledger_service, loyalty_service, reward_service, simulation_guard
+from app.services import (
+    fee_service, ledger_service, loyalty_service, reward_service, risk_service,
+    simulation_guard,
+)
 from app.services.errors import (
     PaymentConflictError, PaymentStateError, ProviderSignatureError,
 )
@@ -361,6 +364,7 @@ def _process_provider_event_core(
         )
         if intent is None:
             raise PaymentConflictError("Replayed event references unknown payment intent")
+        risk_service.record_provider_event_replay(db, payload, intent)
         return CheckoutResult(
             intent=intent,
             transaction=_transaction_for_intent(db, intent.id),
@@ -519,6 +523,9 @@ def _process_provider_event_core(
 
     _event, entitlement = reward_service.record_payment_qualification(db, verified)
     transition_intent(intent, PaymentIntentStatus.SETTLEMENT_PENDING)
+    risk_service.evaluate_payment_event(
+        db, verified=verified, intent=intent, transaction=txn, entitlement=entitlement
+    )
     raw.processing_result = "PROCESSED_SUCCESS"
     db.flush()
     return CheckoutResult(intent=intent, transaction=txn, entitlement=entitlement)
@@ -588,6 +595,13 @@ def settle_payment_intent(db: Session, intent_id: str, admin_id: str) -> Payment
     if intent.status != PaymentIntentStatus.SETTLEMENT_PENDING:
         raise PaymentStateError(
             f"Only SETTLEMENT_PENDING intents can be settled (current: {intent.status.value})"
+        )
+    hold = risk_service.is_target_held(
+        db, "PAYMENT_SETTLEMENT", restaurant_id=intent.restaurant_id
+    )
+    if hold is not None:
+        raise PaymentStateError(
+            "Simulated settlement is paused by an active reversible risk hold; review and release the hold first"
         )
     now = datetime.now(timezone.utc)
     transition_intent(intent, PaymentIntentStatus.SETTLED)
@@ -758,6 +772,9 @@ def simulate_refund(
                 event.reversed_at = datetime.now(timezone.utc)
                 event.reversal_reason = f"Simulated full refund {refund.id}"
 
+        risk_service.evaluate_refund_event(
+            db, refund=refund, intent=intent, verified=verified, transaction=txn
+        )
         db.add(AdminAction(
             admin_id=admin_id,
             action="SIMULATE_REFUND",
